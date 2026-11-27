@@ -1,0 +1,12 @@
+# Локальные настройки и состояние (не публиковать!)
+settings.env
+status.json
+history.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store
+._*

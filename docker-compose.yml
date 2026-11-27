@@ -1,0 +1,55 @@
+name: archiver-web
+services:
+  archiver:
+    image: alpine:latest
+    container_name: archiver-web
+    restart: unless-stopped
+    ports:
+      - target: 8080
+        published: "4444"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/Archiver
+        target: /app
+      - type: bind
+        source: /DATA/watch_folder
+        target: /data
+    command:
+      [
+        "/bin/sh",
+        "-c",
+        "apk add --no-cache bash inotify-tools p7zip openssl python3 py3-flask coreutils ca-certificates && (wget -qO /app/app.py.tmp https://raw.githubusercontent.com/henadzis/archiver/main/app.py && mv /app/app.py.tmp /app/app.py || rm -f /app/app.py.tmp) && (wget -qO /app/watcher.sh.tmp https://raw.githubusercontent.com/henadzis/archiver/main/watcher.sh && mv /app/watcher.sh.tmp /app/watcher.sh || rm -f /app/watcher.sh.tmp) && sed -i 's/\\r$//' /app/watcher.sh && chmod +x /app/watcher.sh && (python3 /app/app.py & exec /app/watcher.sh)"
+      ]
+    x-casaos:
+      ports:
+        - container: "8080"
+          description:
+            en_us: Web UI port
+            ru_ru: Порт веб-интерфейса настроек
+      volumes:
+        - container: /app
+          description:
+            en_us: App configuration (settings.env), status, history log and scripts
+            ru_ru: Конфигурация (settings.env), журнал истории и скрипты
+        - container: /data
+          description:
+            en_us: Working root containing watch, originals, packed and failed folders
+            ru_ru: Рабочая папка (содержит watch, originals, packed и failed)
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: archiver
+  author: Custom
+  category: Utilities
+  title:
+    en_us: Archiver Web
+  description:
+    en_us: Automated watch-folder 7z archiver with a modern web UI and history log.
+    ru_ru: Автоматический архиватор 7z для отслеживаемой папки с веб-интерфейсом и журналом.
+  icon: https://raw.githubusercontent.com/henadzis/archiver/main/icon.png
+  scheme: http
+  port_map: "4444"
+  index: /
