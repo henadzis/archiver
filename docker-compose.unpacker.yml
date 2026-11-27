@@ -56,7 +56,7 @@ x-casaos:
   description:
     en_us: Automated SHA-256 verifier and 7z Unpacker with a modern web UI.
     ru_ru: Автоматический проверщик SHA-256 и распаковщик 7z с веб-интерфейсом.
-  icon: https://raw.githubusercontent.com/henadzis/archiver/main/icon.png
+  icon: https://raw.githubusercontent.com/henadzis/archiver/main/icon-unpacker.png
   scheme: http
   port_map: "4445"
   index: /
