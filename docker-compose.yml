@@ -1,16 +1,18 @@
-name: archiver-web
+name: archiver-packer
 services:
   archiver:
     image: alpine:latest
-    container_name: archiver-web
+    container_name: archiver-packer
     restart: unless-stopped
+    environment:
+      - APP_MODE=packer
     ports:
       - target: 8080
         published: "4444"
         protocol: tcp
     volumes:
       - type: bind
-        source: /DATA/AppData/Archiver
+        source: /DATA/AppData/Archiver-Packer
         target: /app
       - type: bind
         source: /DATA/watch_folder
@@ -22,20 +24,25 @@ services:
         "apk add --no-cache bash inotify-tools p7zip openssl python3 py3-flask coreutils ca-certificates && (wget -qO /app/app.py.tmp https://raw.githubusercontent.com/henadzis/archiver/main/app.py && mv /app/app.py.tmp /app/app.py || rm -f /app/app.py.tmp) && (wget -qO /app/watcher.sh.tmp https://raw.githubusercontent.com/henadzis/archiver/main/watcher.sh && mv /app/watcher.sh.tmp /app/watcher.sh || rm -f /app/watcher.sh.tmp) && sed -i 's/\\r$//' /app/watcher.sh && chmod +x /app/watcher.sh && (python3 /app/app.py & exec /app/watcher.sh)"
       ]
     x-casaos:
+      envs:
+        - container: APP_MODE
+          description:
+            en_us: Container role (packer or unpacker)
+            ru_ru: Режим контейнера (packer или unpacker)
       ports:
         - container: "8080"
           description:
-            en_us: Web UI port
-            ru_ru: Порт веб-интерфейса настроек
+            en_us: Packer Web UI port
+            ru_ru: Порт веб-интерфейса Packer
       volumes:
         - container: /app
           description:
-            en_us: App configuration (settings.env), status, stats, history log and scripts
-            ru_ru: Конфигурация (settings.env), статистика, журнал истории и скрипты
+            en_us: Packer config (settings.env), stats, history log and scripts
+            ru_ru: Конфигурация Packer (settings.env), статистика, журнал и скрипты
         - container: /data
           description:
-            en_us: Working root (watch, packed, originals, unpacked, done, failed)
-            ru_ru: Рабочая папка (watch, packed, originals, unpacked, done, failed)
+            en_us: Data root (uses /data/packer/{watch,packed,originals,failed})
+            ru_ru: Корневая папка (использует /data/packer/{watch,packed,originals,failed})
 
 x-casaos:
   architectures:
@@ -45,10 +52,10 @@ x-casaos:
   author: Custom
   category: Utilities
   title:
-    en_us: Archiver Web
+    en_us: Archiver Packer
   description:
-    en_us: Dual-mode watch-folder 7z Packer & Unpacker with SHA-256 verification and a modern web UI.
-    ru_ru: Двухрежимный 7z-архиватор (Packer / Unpacker) с проверкой SHA-256, журналом и веб-интерфейсом.
+    en_us: Watch-folder 7z Packer with SHA-256 manifests and a modern web UI.
+    ru_ru: Автоматический упаковщик 7z с генерацией SHA-256 манифестов и веб-интерфейсом.
   icon: https://raw.githubusercontent.com/henadzis/archiver/main/icon.png
   scheme: http
   port_map: "4444"

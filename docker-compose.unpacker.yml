@@ -1,0 +1,62 @@
+name: archiver-unpacker
+services:
+  archiver-unpacker:
+    image: alpine:latest
+    container_name: archiver-unpacker
+    restart: unless-stopped
+    environment:
+      - APP_MODE=unpacker
+    ports:
+      - target: 8080
+        published: "4445"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/Archiver-Unpacker
+        target: /app
+      - type: bind
+        source: /DATA/watch_folder
+        target: /data
+    command:
+      [
+        "/bin/sh",
+        "-c",
+        "apk add --no-cache bash inotify-tools p7zip openssl python3 py3-flask coreutils ca-certificates && (wget -qO /app/app.py.tmp https://raw.githubusercontent.com/henadzis/archiver/main/app.py && mv /app/app.py.tmp /app/app.py || rm -f /app/app.py.tmp) && (wget -qO /app/watcher.sh.tmp https://raw.githubusercontent.com/henadzis/archiver/main/watcher.sh && mv /app/watcher.sh.tmp /app/watcher.sh || rm -f /app/watcher.sh.tmp) && sed -i 's/\\r$//' /app/watcher.sh && chmod +x /app/watcher.sh && (python3 /app/app.py & exec /app/watcher.sh)"
+      ]
+    x-casaos:
+      envs:
+        - container: APP_MODE
+          description:
+            en_us: Container role (packer or unpacker)
+            ru_ru: Режим контейнера (packer или unpacker)
+      ports:
+        - container: "8080"
+          description:
+            en_us: Unpacker Web UI port
+            ru_ru: Порт веб-интерфейса Unpacker
+      volumes:
+        - container: /app
+          description:
+            en_us: Unpacker config (settings.env), stats, history log and scripts
+            ru_ru: Конфигурация Unpacker (settings.env), статистика, журнал и скрипты
+        - container: /data
+          description:
+            en_us: Data root (uses /data/unpacker/{incoming,unpacked,done,failed})
+            ru_ru: Корневая папка (использует /data/unpacker/{incoming,unpacked,done,failed})
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: archiver-unpacker
+  author: Custom
+  category: Utilities
+  title:
+    en_us: Archiver Unpacker
+  description:
+    en_us: Automated SHA-256 verifier and 7z Unpacker with a modern web UI.
+    ru_ru: Автоматический проверщик SHA-256 и распаковщик 7z с веб-интерфейсом.
+  icon: https://raw.githubusercontent.com/henadzis/archiver/main/icon.png
+  scheme: http
+  port_map: "4445"
+  index: /

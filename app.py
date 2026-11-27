@@ -7,19 +7,16 @@ import time
 
 app = Flask(__name__)
 
+APP_MODE = 'unpacker' if os.environ.get('APP_MODE', 'packer').strip().lower() == 'unpacker' else 'packer'
+
 CONFIG_FILE = '/app/settings.env'
 STATUS_FILE = '/app/status.json'
 HISTORY_FILE = '/app/history.jsonl'
 STATS_FILE = '/app/stats.json'
 DATA_DIR = '/data'
-ALLOWED_KEYS = (
-    'APP_MODE',
-    'ARCHIVE_PASSWORD',
-    'SPLIT_SIZE',
-    'CPU_THREADS',
-    'COMPRESS_LEVEL',
-    'DELETE_AFTER_UNPACK',
-)
+
+PACKER_KEYS = ('ARCHIVE_PASSWORD', 'SPLIT_SIZE', 'CPU_THREADS', 'COMPRESS_LEVEL')
+UNPACKER_KEYS = ('ARCHIVE_PASSWORD', 'DELETE_AFTER_UNPACK')
 
 HTML = """
 <!DOCTYPE html>
@@ -27,7 +24,7 @@ HTML = """
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Archiver Web</title>
+<title>{% if mode == 'unpacker' %}Archiver Unpacker{% else %}Archiver Packer{% endif %}</title>
 <style>
   :root {
     --bg: #090d16;
@@ -83,12 +80,12 @@ HTML = """
     box-shadow: 0 8px 24px rgba(99, 102, 241, 0.35);
   }
 
-  .brand-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .brand-icon.unpacker {
+    background: linear-gradient(135deg, #059669, #10b981);
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.3);
   }
 
+  .brand-title { display: flex; align-items: center; gap: 10px; }
   .brand h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
   .brand p { font-size: 0.82rem; color: var(--text-muted); }
 
@@ -228,35 +225,6 @@ HTML = """
     gap: 10px;
   }
 
-  .segmented {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    padding: 4px;
-    border-radius: 12px;
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    margin-bottom: 18px;
-  }
-
-  .seg-btn {
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    padding: 9px 10px;
-    border-radius: 9px;
-    font-size: 0.86rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.18s;
-  }
-
-  .seg-btn.active {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: #fff;
-    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.32);
-  }
-
   .field { margin-bottom: 16px; }
 
   .field label {
@@ -372,7 +340,7 @@ HTML = """
     transition: 0.2s;
   }
 
-  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider { background: var(--ok); }
   .switch input:checked + .slider:before { transform: translateX(20px); }
 
   .folder-hint {
@@ -383,6 +351,7 @@ HTML = """
     border-radius: 10px;
     padding: 10px 12px;
     margin-bottom: 16px;
+    line-height: 1.65;
   }
 
   .folder-hint code {
@@ -447,9 +416,7 @@ HTML = """
   .toast.show { display: block; }
 
   .search-box { margin-bottom: 14px; }
-
   .table-wrap { overflow-x: auto; max-height: 580px; overflow-y: auto; }
-
   table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
 
   th {
@@ -513,21 +480,6 @@ HTML = """
     border: 1px solid rgba(239, 68, 68, 0.3);
   }
 
-  .mode-tag {
-    display: inline-block;
-    font-size: 0.68rem;
-    padding: 1px 6px;
-    border-radius: 6px;
-    margin-right: 5px;
-    background: rgba(99, 102, 241, 0.15);
-    color: #a5b4fc;
-  }
-
-  .mode-tag.unpacker {
-    background: rgba(16, 185, 129, 0.15);
-    color: #6ee7b7;
-  }
-
   .err-hint {
     display: block;
     font-size: 0.75rem;
@@ -543,8 +495,6 @@ HTML = """
     color: var(--text-muted);
     font-size: 0.9rem;
   }
-
-  .hidden { display: none !important; }
 
   .modal-backdrop {
     position: fixed;
@@ -572,7 +522,6 @@ HTML = """
 
   .modal h3 { font-size: 1.05rem; margin-bottom: 8px; }
   .modal p { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 18px; }
-
   .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 
   .btn-danger {
@@ -596,17 +545,17 @@ HTML = """
 <div class="container">
   <header>
     <div class="brand">
-      <div class="brand-icon">
+      <div class="brand-icon {% if mode == 'unpacker' %}unpacker{% endif %}">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>
         </svg>
       </div>
       <div>
         <div class="brand-title">
-          <h1>Folder Archiver</h1>
-          <span class="mode-pill" id="headerModePill">Packer</span>
+          <h1>{% if mode == 'unpacker' %}Archiver Unpacker{% else %}Archiver Packer{% endif %}</h1>
+          <span class="mode-pill {% if mode == 'unpacker' %}unpacker{% endif %}">{{ mode }}</span>
         </div>
-        <p id="headerSub">Упаковка 7z + SHA-256 · CasaOS</p>
+        <p>{% if mode == 'unpacker' %}Проверка SHA-256 и авто-распаковка · CasaOS{% else %}Упаковка 7z + SHA-256 · CasaOS{% endif %}</p>
       </div>
     </div>
     <div class="status-pill">
@@ -623,34 +572,36 @@ HTML = """
       <div class="progress-track"><div class="progress-fill" id="diskBar" style="width: 0%"></div></div>
     </div>
     <div class="stat-card">
-      <div class="stat-label" id="okLabel">Упаковано архивов</div>
+      <div class="stat-label">{% if mode == 'unpacker' %}Распаковано архивов{% else %}Упаковано архивов{% endif %}</div>
       <div class="stat-value" id="okCount">0</div>
       <div class="stat-sub" id="okSize">Всего обработано: 0 Б</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Ошибки</div>
       <div class="stat-value" id="errCount">0</div>
-      <div class="stat-sub" id="errSub">Сбойные файлы → /data/failed</div>
+      <div class="stat-sub">Сбойные → /data/{{ mode }}/failed</div>
     </div>
   </section>
 
   <section class="main-grid">
     <div>
       <div class="card">
-        <div class="card-title">Режим и настройки</div>
+        <div class="card-title">{% if mode == 'unpacker' %}Настройки распаковки{% else %}Настройки упаковки{% endif %}</div>
         <form id="settingsForm" method="POST">
-          <input type="hidden" id="APP_MODE" name="APP_MODE" value="{{ config.get('APP_MODE', 'packer') }}">
-          <div class="segmented">
-            <button type="button" class="seg-btn" id="btnPacker" onclick="setMode('packer')">Packer (Упаковка)</button>
-            <button type="button" class="seg-btn" id="btnUnpacker" onclick="setMode('unpacker')">Unpacker (Распаковка)</button>
+          <div class="folder-hint">
+            {% if mode == 'unpacker' %}
+              Вход (<code>.7z*</code> + <code>.sha256</code>): <code>/data/unpacker/incoming</code><br>
+              Распакованные файлы: <code>/data/unpacker/unpacked</code>
+            {% else %}
+              Вход: <code>/data/packer/watch</code><br>
+              Архивы + <code>.sha256</code>: <code>/data/packer/packed</code>
+            {% endif %}
           </div>
-
-          <div class="folder-hint" id="folderHint"></div>
 
           <div class="field">
             <label for="ARCHIVE_PASSWORD">
-              <span id="passLabel">Пароль архива</span>
-              <span class="val-badge" id="passBadge">mhe=on</span>
+              <span>{% if mode == 'unpacker' %}Пароль распаковки{% else %}Пароль архива{% endif %}</span>
+              <span class="val-badge">{% if mode == 'unpacker' %}7z x{% else %}mhe=on{% endif %}</span>
             </label>
             <div class="input-wrap">
               <input type="password" id="ARCHIVE_PASSWORD" name="ARCHIVE_PASSWORD"
@@ -664,7 +615,7 @@ HTML = """
             </div>
           </div>
 
-          <div id="packerFields">
+          {% if mode == 'packer' %}
             <div class="field">
               <label for="SPLIT_SIZE">Размер тома</label>
               <input type="text" id="SPLIT_SIZE" name="SPLIT_SIZE"
@@ -691,13 +642,11 @@ HTML = """
                      value="{{ config.get('COMPRESS_LEVEL', '5') }}"
                      oninput="updateCompLabel(this.value)">
             </div>
-          </div>
-
-          <div id="unpackerFields" class="hidden">
+          {% else %}
             <div class="toggle-row">
               <div>
                 <div class="t-title">Удалять архивы после распаковки</div>
-                <div class="t-desc">Если выкл. — .7z и .sha256 переносятся в /data/done</div>
+                <div class="t-desc">Если выкл. — .7z и .sha256 переносятся в /data/unpacker/done</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="DELETE_AFTER_UNPACK_CB"
@@ -707,7 +656,7 @@ HTML = """
               <input type="hidden" id="DELETE_AFTER_UNPACK" name="DELETE_AFTER_UNPACK"
                      value="{{ config.get('DELETE_AFTER_UNPACK', 'false') }}">
             </div>
-          </div>
+          {% endif %}
 
           <button type="submit" class="btn-primary">Сохранить настройки</button>
           <div class="toast {% if saved %}show{% endif %}" id="saveToast">Настройки сохранены.</div>
@@ -737,7 +686,7 @@ HTML = """
           <thead>
             <tr>
               <th>Дата</th>
-              <th>Файл / Папка</th>
+              <th>{% if mode == 'unpacker' %}Распаковано{% else %}Исходник{% endif %}</th>
               <th>Архив</th>
               <th>Размер</th>
               <th>Статус</th>
@@ -764,6 +713,7 @@ HTML = """
 </div>
 
 <script>
+  const APP_MODE = "{{ mode }}";
   let historyItems = [];
   let pendingResetTarget = null;
 
@@ -780,40 +730,21 @@ HTML = """
     }[c]));
   }
 
-  function setMode(mode) {
-    document.getElementById('APP_MODE').value = mode;
-    const isUnpacker = mode === 'unpacker';
-    document.getElementById('btnPacker').classList.toggle('active', !isUnpacker);
-    document.getElementById('btnUnpacker').classList.toggle('active', isUnpacker);
-    document.getElementById('packerFields').classList.toggle('hidden', isUnpacker);
-    document.getElementById('unpackerFields').classList.toggle('hidden', !isUnpacker);
-
-    const pill = document.getElementById('headerModePill');
-    pill.textContent = isUnpacker ? 'Unpacker' : 'Packer';
-    pill.classList.toggle('unpacker', isUnpacker);
-    document.getElementById('headerSub').textContent = isUnpacker
-      ? 'Проверка SHA-256 и авто-распаковка · CasaOS'
-      : 'Упаковка 7z + SHA-256 · CasaOS';
-    document.getElementById('okLabel').textContent = isUnpacker ? 'Распаковано архивов' : 'Упаковано архивов';
-    document.getElementById('passLabel').textContent = isUnpacker ? 'Пароль распаковки' : 'Пароль архива';
-    document.getElementById('passBadge').textContent = isUnpacker ? '7z x' : 'mhe=on';
-    document.getElementById('folderHint').innerHTML = isUnpacker
-      ? 'Вход: <code>/data/watch</code> (нужен <code>.sha256</code>) → Выход: <code>/data/unpacked</code>'
-      : 'Вход: <code>/data/watch</code> → Архивы + <code>.sha256</code>: <code>/data/packed</code>';
-  }
-
   function togglePass() {
     const el = document.getElementById('ARCHIVE_PASSWORD');
     el.type = el.type === 'password' ? 'text' : 'password';
   }
 
   function setSplit(val) {
-    document.getElementById('SPLIT_SIZE').value = val;
+    const el = document.getElementById('SPLIT_SIZE');
+    if (el) el.value = val;
   }
 
   function updateCompLabel(v) {
+    const el = document.getElementById('compVal');
+    if (!el) return;
     const names = {0: '0 (без сжатия)', 1: '1 (быстро)', 5: '5 (норма)', 9: '9 (ультра)'};
-    document.getElementById('compVal').textContent = names[v] || v;
+    el.textContent = names[v] || v;
   }
 
   function copyText(text, btn) {
@@ -868,21 +799,20 @@ HTML = """
     );
 
     if (!filtered.length) {
+      const folder = APP_MODE === 'unpacker' ? '/data/unpacker/incoming' : '/data/packer/watch';
       tbody.innerHTML = '<tr><td colspan="5" class="empty-state">' +
-        (historyItems.length ? 'Ничего не найдено по запросу.' : 'Журнал пока пуст — поместите файлы в /data/watch.') +
+        (historyItems.length ? 'Ничего не найдено по запросу.' : `Журнал пока пуст — поместите файлы в ${folder}.`) +
         '</td></tr>';
       return;
     }
 
     tbody.innerHTML = filtered.map(it => {
       const isOk = it.status === 'OK';
-      const isUnpack = it.mode === 'unpacker';
-      const modeTag = `<span class="mode-tag ${isUnpack ? 'unpacker' : ''}">${isUnpack ? 'UNPACK' : 'PACK'}</span>`;
       const volText = it.volumes > 1 ? ` · ${it.volumes} ч.` : '';
       const errHtml = !isOk && it.error ? `<span class="err-hint">${escapeHtml(it.error)}</span>` : '';
       return `<tr>
         <td class="mono" style="color:var(--text-muted);white-space:nowrap;">${escapeHtml(it.timestamp)}</td>
-        <td style="font-weight:500;word-break:break-word;">${modeTag}${escapeHtml(it.source)}</td>
+        <td style="font-weight:500;word-break:break-word;">${escapeHtml(it.source)}</td>
         <td>
           <div class="archive-cell">
             <span class="mono">${escapeHtml(it.archive)}</span>
@@ -952,8 +882,10 @@ HTML = """
 
   document.getElementById('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    document.getElementById('DELETE_AFTER_UNPACK').value =
-      document.getElementById('DELETE_AFTER_UNPACK_CB').checked ? 'true' : 'false';
+    const cb = document.getElementById('DELETE_AFTER_UNPACK_CB');
+    if (cb) {
+      document.getElementById('DELETE_AFTER_UNPACK').value = cb.checked ? 'true' : 'false';
+    }
     const formData = new FormData(e.target);
     const res = await fetch('/', { method: 'POST', body: formData, headers: { 'X-Requested-With': 'fetch' } });
     if (res.ok) {
@@ -963,8 +895,8 @@ HTML = """
     }
   });
 
-  setMode(document.getElementById('APP_MODE').value || 'packer');
-  updateCompLabel(document.getElementById('COMPRESS_LEVEL').value);
+  const compInput = document.getElementById('COMPRESS_LEVEL');
+  if (compInput) updateCompLabel(compInput.value);
   refreshStatus();
   setInterval(refreshStatus, 5000);
 </script>
@@ -1061,7 +993,7 @@ def read_disk():
 @app.route('/api/status')
 def api_status():
     return jsonify({
-        'mode': read_config().get('APP_MODE', 'packer'),
+        'mode': APP_MODE,
         'status': read_status(),
         'disk': read_disk(),
         'history': read_history(),
@@ -1088,25 +1020,28 @@ def api_reset():
 def index():
     saved = False
     if request.method == 'POST':
-        mode = request.form.get('APP_MODE', 'packer').strip()
-        if mode not in ('packer', 'unpacker'):
-            mode = 'packer'
-        delete_after = 'true' if request.form.get('DELETE_AFTER_UNPACK') == 'true' else 'false'
-        values = {
-            'APP_MODE': mode,
-            'ARCHIVE_PASSWORD': request.form.get('ARCHIVE_PASSWORD', '').strip(),
-            'SPLIT_SIZE': request.form.get('SPLIT_SIZE', '').strip(),
-            'CPU_THREADS': request.form.get('CPU_THREADS', '1').strip() or '1',
-            'COMPRESS_LEVEL': request.form.get('COMPRESS_LEVEL', '5').strip() or '5',
-            'DELETE_AFTER_UNPACK': delete_after,
-        }
+        if APP_MODE == 'unpacker':
+            values = {
+                'ARCHIVE_PASSWORD': request.form.get('ARCHIVE_PASSWORD', '').strip(),
+                'DELETE_AFTER_UNPACK': 'true' if request.form.get('DELETE_AFTER_UNPACK') == 'true' else 'false',
+            }
+            keys = UNPACKER_KEYS
+        else:
+            values = {
+                'ARCHIVE_PASSWORD': request.form.get('ARCHIVE_PASSWORD', '').strip(),
+                'SPLIT_SIZE': request.form.get('SPLIT_SIZE', '').strip(),
+                'CPU_THREADS': request.form.get('CPU_THREADS', '1').strip() or '1',
+                'COMPRESS_LEVEL': request.form.get('COMPRESS_LEVEL', '5').strip() or '5',
+            }
+            keys = PACKER_KEYS
+
         with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-            for k in ALLOWED_KEYS:
+            for k in keys:
                 f.write(f"{k}={shlex.quote(values[k])}\n")
         saved = True
         if request.headers.get('X-Requested-With') == 'fetch':
             return jsonify({'ok': True})
-    return render_template_string(HTML, config=read_config(), saved=saved)
+    return render_template_string(HTML, mode=APP_MODE, config=read_config(), saved=saved)
 
 
 if __name__ == '__main__':

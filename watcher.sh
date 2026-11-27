@@ -1,21 +1,32 @@
 #!/bin/bash
 DATA_DIR="/data"
-WATCH_DIR="${DATA_DIR}/watch"
-PACKED_DIR="${DATA_DIR}/packed"
-ORIGINALS_DIR="${DATA_DIR}/originals"
-UNPACKED_DIR="${DATA_DIR}/unpacked"
-DONE_DIR="${DATA_DIR}/done"
-FAILED_DIR="${DATA_DIR}/failed"
-TMP_PACK_DIR="${DATA_DIR}/.tmp_pack"
-TMP_UNPACK_DIR="${DATA_DIR}/.tmp_unpack"
+APP_MODE="${APP_MODE:-packer}"
+
+if [ "$APP_MODE" = "unpacker" ]; then
+    ROLE_DIR="${DATA_DIR}/unpacker"
+    WATCH_DIR="${ROLE_DIR}/incoming"
+    UNPACKED_DIR="${ROLE_DIR}/unpacked"
+    DONE_DIR="${ROLE_DIR}/done"
+    FAILED_DIR="${ROLE_DIR}/failed"
+    TMP_UNPACK_DIR="${ROLE_DIR}/.tmp_unpack"
+    mkdir -p "$WATCH_DIR" "$UNPACKED_DIR" "$DONE_DIR" "$FAILED_DIR" "$TMP_UNPACK_DIR"
+    rm -rf "${TMP_UNPACK_DIR:?}"/*
+else
+    APP_MODE="packer"
+    ROLE_DIR="${DATA_DIR}/packer"
+    WATCH_DIR="${ROLE_DIR}/watch"
+    PACKED_DIR="${ROLE_DIR}/packed"
+    ORIGINALS_DIR="${ROLE_DIR}/originals"
+    FAILED_DIR="${ROLE_DIR}/failed"
+    TMP_PACK_DIR="${ROLE_DIR}/.tmp_pack"
+    mkdir -p "$WATCH_DIR" "$PACKED_DIR" "$ORIGINALS_DIR" "$FAILED_DIR" "$TMP_PACK_DIR"
+    rm -rf "${TMP_PACK_DIR:?}"/*
+fi
 
 CONFIG_FILE="/app/settings.env"
 STATUS_FILE="/app/status.json"
 HISTORY_FILE="/app/history.jsonl"
 STATS_FILE="/app/stats.json"
-
-mkdir -p "$WATCH_DIR" "$PACKED_DIR" "$ORIGINALS_DIR" "$UNPACKED_DIR" "$DONE_DIR" "$FAILED_DIR" "$TMP_PACK_DIR" "$TMP_UNPACK_DIR"
-rm -rf "${TMP_PACK_DIR:?}"/* "${TMP_UNPACK_DIR:?}"/*
 
 write_status() {
     local state="$1"
@@ -39,7 +50,7 @@ update_stats() {
     local status="$1"
     local size_bytes="${2:-0}"
     python3 -c '
-import json, os, sys, time
+import json, os, sys
 path = sys.argv[1]
 status = sys.argv[2]
 size_bytes = int(sys.argv[3]) if sys.argv[3].isdigit() else 0
@@ -104,9 +115,8 @@ safe_move() {
 }
 
 load_config() {
-    unset APP_MODE COMPRESS_LEVEL CPU_THREADS SPLIT_SIZE ARCHIVE_PASSWORD DELETE_AFTER_UNPACK
+    unset COMPRESS_LEVEL CPU_THREADS SPLIT_SIZE ARCHIVE_PASSWORD DELETE_AFTER_UNPACK
     [ -f "$CONFIG_FILE" ] && source "$CONFIG_FILE"
-    APP_MODE="${APP_MODE:-packer}"
     COMPRESS_LEVEL="${COMPRESS_LEVEL:-5}"
     CPU_THREADS="${CPU_THREADS:-1}"
     SPLIT_SIZE="${SPLIT_SIZE-100m}"
@@ -234,8 +244,6 @@ run_packer_pass() {
     shopt -s nullglob
     local EXISTING
     for EXISTING in "$WATCH_DIR"/*; do
-        load_config
-        [ "$APP_MODE" != "packer" ] && break
         process_packer_target "$EXISTING"
     done
     shopt -u nullglob
@@ -249,7 +257,6 @@ process_unpacker_manifest() {
     MANIFEST_NAME=$(basename "$MANIFEST")
     local ARCHIVE_BASE="${MANIFEST_NAME%.sha256}"
 
-    # Проверяем наличие всех частей и их ожидаемый размер через Python
     local CHECK_RESULT
     CHECK_RESULT=$(python3 -c '
 import json, os, sys
@@ -273,7 +280,6 @@ with open(manifest_path, "r", encoding="utf-8", errors="replace") as f:
             continue
         if line.startswith("#"):
             continue
-        # Формат sha256sum: "<hash>  <filename>" или "<hash> *<filename>"
         chunks = line.split(None, 1)
         if len(chunks) == 2:
             fname = chunks[1].lstrip("*").strip()
@@ -334,7 +340,6 @@ else:
     HAS_SIZES=$(python3 -c 'import json,sys; print("1" if json.loads(sys.argv[1]).get("has_sizes") else "0")' "$CHECK_RESULT")
     FIRST_PART=$(python3 -c 'import json,sys; p=json.loads(sys.argv[1]).get("parts",[]); print(p[0] if p else "")' "$CHECK_RESULT")
 
-    # Если манифест создан без # PartSize:, делаем короткую проверку стабильности
     if [ "$HAS_SIZES" = "0" ]; then
         sleep 5
     fi
@@ -346,7 +351,6 @@ else:
     if (cd "$WATCH_DIR" && sha256sum -c "$MANIFEST_NAME" >/dev/null 2>&1); then
         VERIFY_OK=1
     else
-        # Один повтор через 30 секунд на случай паузы при докачке
         write_status "verifying" "${ARCHIVE_BASE} (повторная проверка...)"
         sleep 30
         if [ -f "$MANIFEST" ] && (cd "$WATCH_DIR" && sha256sum -c "$MANIFEST_NAME" >/dev/null 2>&1); then
@@ -441,8 +445,6 @@ run_unpacker_pass() {
     local WAITING=0
     local M
     for M in "${MANIFESTS[@]}"; do
-        load_config
-        [ "$APP_MODE" != "unpacker" ] && break
         if ! process_unpacker_manifest "$M"; then
             WAITING=1
         fi
@@ -457,7 +459,6 @@ trap 'write_status "idle" ""' EXIT
 write_status "idle" ""
 
 while true; do
-    load_config
     if [ "$APP_MODE" = "unpacker" ]; then
         run_unpacker_pass
     else
