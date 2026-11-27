@@ -30,12 +30,12 @@ services:
       volumes:
         - container: /app
           description:
-            en_us: App configuration (settings.env), status, history log and scripts
-            ru_ru: Конфигурация (settings.env), журнал истории и скрипты
+            en_us: App configuration (settings.env), status, stats, history log and scripts
+            ru_ru: Конфигурация (settings.env), статистика, журнал истории и скрипты
         - container: /data
           description:
-            en_us: Working root containing watch, originals, packed and failed folders
-            ru_ru: Рабочая папка (содержит watch, originals, packed и failed)
+            en_us: Working root (watch, packed, originals, unpacked, done, failed)
+            ru_ru: Рабочая папка (watch, packed, originals, unpacked, done, failed)
 
 x-casaos:
   architectures:
@@ -47,8 +47,8 @@ x-casaos:
   title:
     en_us: Archiver Web
   description:
-    en_us: Automated watch-folder 7z archiver with a modern web UI and history log.
-    ru_ru: Автоматический архиватор 7z для отслеживаемой папки с веб-интерфейсом и журналом.
+    en_us: Dual-mode watch-folder 7z Packer & Unpacker with SHA-256 verification and a modern web UI.
+    ru_ru: Двухрежимный 7z-архиватор (Packer / Unpacker) с проверкой SHA-256, журналом и веб-интерфейсом.
   icon: https://raw.githubusercontent.com/henadzis/archiver/main/icon.png
   scheme: http
   port_map: "4444"

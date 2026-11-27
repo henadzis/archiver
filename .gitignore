@@ -1,6 +1,7 @@
 # Локальные настройки и состояние (не публиковать!)
 settings.env
 status.json
+stats.json
 history.jsonl
 
 # Python
